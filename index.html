@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Personal Work Tracker</title>
+  <meta name="description" content="Personal multi-project office work tracker" />
+  <link rel="icon" href="assets/images/favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="icon" href="assets/images/favicon-16.png" type="image/png" sizes="16x16" />
+  <link rel="apple-touch-icon" href="assets/images/apple-touch-icon.png" sizes="180x180" />
+  <link rel="stylesheet" href="assets/css/styles.css" />
+  <link rel="stylesheet" href="assets/css/components.css" />
+  <link rel="stylesheet" href="assets/css/dashboard.css" />
+  <link rel="stylesheet" href="assets/css/documents.css" />
+  <link rel="stylesheet" href="assets/css/responsive.css" />
+  <script>
+    // Apply saved theme before first paint to avoid a flash.
+    (function () {
+      try {
+        var t = localStorage.getItem('owt.theme');
+        if (t) t = JSON.parse(t);
+        if (!t) t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+    })();
+  </script>
+</head>
+<body>
+  <div id="app" aria-live="polite">
+    <div class="boot-loader"><div class="spinner"></div><p>Loading Personal Work Tracker…</p></div>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root" role="status"></div>
+
+  <!-- Core (order matters: each file registers itself on window.OWT) -->
+  <script src="assets/js/utils.js"></script>
+  <script src="assets/js/constants.js"></script>
+  <script src="assets/js/file-types.js"></script>
+  <script src="assets/js/zip.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/storage.js"></script>
+  <script src="assets/js/page-state.js"></script>
+  <script src="assets/js/file-store.js"></script>
+  <script src="assets/js/secret-store.js"></script>
+  <script src="assets/js/validation.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/document-service.js"></script>
+  <script src="assets/js/seed.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/charts.js"></script>
+  <script src="assets/js/router.js"></script>
+  <script src="assets/js/layout.js"></script>
+
+  <!-- Feature modules -->
+  <script src="assets/js/projects.js"></script>
+  <script src="assets/js/dashboard.js"></script>
+  <script src="assets/js/documents.js"></script>
+  <script src="assets/js/work-logs.js"></script>
+  <script src="assets/js/tasks.js"></script>
+  <script src="assets/js/notepad.js"></script>
+  <script src="assets/js/credentials.js"></script>
+  <script src="assets/js/project-settings.js"></script>
+  <script src="assets/js/attendance.js"></script>
+  <script src="assets/js/reports.js"></script>
+  <script src="assets/js/data-management.js"></script>
+
+  <!-- Bootstrap -->
+  <script src="assets/js/app.js"></script>
+</body>
+</html>

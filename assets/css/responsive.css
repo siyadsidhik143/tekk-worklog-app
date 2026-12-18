@@ -1,0 +1,135 @@
+/* ==========================================================================
+   responsive.css — tablet and mobile layouts
+   ========================================================================== */
+
+@media (max-width: 1200px) {
+  .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-layout { grid-template-columns: minmax(0, 1fr) 300px; }
+}
+
+@media (max-width: 1199px) {
+  .listing-header { flex-direction: column; align-items: stretch; }
+  .lh-controls { justify-content: flex-start; }
+  .lh-search { max-width: none; }
+}
+
+@media (max-width: 1024px) {
+  :root { --gutter: 18px; }
+  .grid-2, .grid-2.wide-left { grid-template-columns: minmax(0, 1fr); }
+  .settings-layout { grid-template-columns: 1fr; }
+  .notepad { grid-template-columns: 280px minmax(0, 1fr); }
+  .listing-nav .nav-chip span { display: none; }
+  .switcher select { min-width: 140px; }
+}
+
+/* Off-canvas sidebar on tablets/phones */
+@media (max-width: 900px) {
+  .sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0; width: 270px !important;
+    transform: translateX(-100%); transition: transform 0.22s ease; box-shadow: var(--shadow-lg);
+  }
+  .shell.sidebar-open .sidebar { transform: translateX(0); }
+  .shell.sidebar-open .sidebar-overlay { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(15, 23, 42, 0.45); }
+  /* collapsed mode doesn't apply on small screens */
+  .shell.collapsed .sidebar .brand-name, .shell.collapsed .sidebar .nav-item span,
+  .shell.collapsed .sidebar .nav-title, .shell.collapsed .sidebar-project-text { display: revert; }
+  .shell.collapsed .sidebar-project { justify-content: flex-start; padding: 10px; background: var(--surface-2); border: 1px solid var(--border); }
+  .shell.collapsed .nav-item { justify-content: flex-start; }
+  .shell.collapsed .sidebar .brand-logo { height: 28px; width: auto; }
+  .collapse-btn { display: none; }
+  .topbar .menu-btn { display: inline-flex; }
+
+  /* Notepad: list OR editor */
+  .notepad { grid-template-columns: 1fr; min-height: 0; }
+  .np-list { border-right: 0; }
+  .np-items { max-height: none; }
+  .notepad .np-editor { display: none; }
+  .notepad.has-selection .np-list { display: none; }
+  .notepad.has-selection .np-editor { display: flex; }
+  .np-toolbar .np-back { display: inline-flex; }
+  .np-editor { padding: 12px 16px; }
+}
+
+@media (max-width: 720px) {
+  :root { --gutter: 14px; --topbar-h: 56px; }
+  body { font-size: 14px; }
+  .page-title { font-size: 19px; }
+  .page-actions .btn span { display: none; }
+  .page-actions .btn { padding: 0 11px; }
+  .topbar { gap: 8px; }
+  .breadcrumb { display: none; }
+  .topbar-project { display: inline-flex; }
+  .switcher { display: none; }
+  .att-pill span { display: none; }
+  .att-pill { padding: 6px; }
+  .listing-topbar .brand-name { display: none; }
+  .listing-nav { margin-left: 0; }
+
+  .project-grid { grid-template-columns: 1fr; }
+  .lh-title .page-subtitle { white-space: normal; }
+  .lh-controls { flex-wrap: wrap; }
+  .lh-search { flex: 1 1 100%; min-width: 0; }
+  .lh-controls { flex-wrap: wrap; gap: 8px; }
+  .listing-header .continue-card { flex: 1 1 0; min-width: 0; max-width: none; }
+  .listing-header .continue-card span { min-width: 0; }
+  .listing-header .continue-card strong { max-width: none; }
+  .lh-sort { flex: 0 1 140px; min-width: 0; text-overflow: ellipsis; }
+  .lh-add span { display: none; }
+  .lh-add { width: 40px; padding: 0; }
+  .pc-menu { opacity: 1; }
+
+  .form-grid, .details, .np-struct-grid { grid-template-columns: 1fr; }
+  .grid-3 { grid-template-columns: 1fr; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stat-grid.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat-card { padding: 12px; gap: 10px; }
+  .stat-card strong { font-size: 18px; }
+  .stat-icon { width: 34px; height: 34px; }
+  .search-box { max-width: none; flex-basis: 100%; }
+  .filters > select.input, .filter { flex: 1 1 140px; }
+  .filter .input { flex: 1; }
+  .quick-form .input, .quick-form .btn { flex: 1 1 100%; width: 100%; }
+
+  /* Tables become stacked cards */
+  .table-wrap { border: 0; background: none; overflow: visible; }
+  .table thead { display: none; }
+  .table, .table tbody, .table tr, .table td { display: block; width: 100%; }
+  .table tr { margin-bottom: 10px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  .table td { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--border); text-align: right; }
+  .table td:last-child { border-bottom: 0; }
+  .table td::before { content: attr(data-label); font-size: 11.5px; font-weight: 600; text-transform: uppercase; color: var(--text-muted); text-align: left; flex-shrink: 0; }
+  .table td[data-label=""]::before { content: none; }
+  .table td.num { text-align: right; }
+  .table td.actions { width: 100%; }
+  .row-actions { width: 100%; }
+
+  .modal-backdrop { padding: 0; place-items: end center; }
+  .modal { max-height: 92vh; border-radius: 16px 16px 0 0; }
+  .modal-body { padding: 16px; }
+  .modal-footer .btn { flex: 1; }
+
+  .today-actions { grid-template-columns: 1fr 1fr; min-width: 0; width: 100%; }
+  .cal-cell { min-height: 52px; padding: 4px; }
+  .cal-status, .cal-logged { display: none; }
+  .cal-hours { font-size: 10px; }
+  .np-title { font-size: 20px; }
+  .np-meta label { min-width: calc(50% - 5px); flex: 1; }
+  .cred-grid, .ticket-grid { grid-template-columns: 1fr; }
+  .view-toggle { margin-left: 0; width: 100%; }
+  .view-toggle .seg-btn { flex: 1; justify-content: center; }
+  .tc-actions { opacity: 1; }
+  .logo-picker { flex-direction: column; }
+  .period-nav strong { min-width: 0; }
+  .task-head-actions { margin-left: 0; }
+  .toast-root { left: 14px; right: 14px; bottom: 14px; max-width: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+@media print {
+  .sidebar, .topbar, .page-actions, .filters, .listing-topbar, .toast-root { display: none !important; }
+  .view { padding: 0; }
+  .card { box-shadow: none; break-inside: avoid; }
+}
