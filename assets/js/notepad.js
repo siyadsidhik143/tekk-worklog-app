@@ -92,19 +92,66 @@ OWT.modules.notepad = (() => {
    *   content     — a Markdown/plain mirror used for search, previews, copy and MD/TXT export
    * Older notes only have `content` (Markdown); they're converted when opened.
    */
-  const RT_ALLOWED = new Set(['P', 'DIV', 'BR', 'STRONG', 'B', 'EM', 'I', 'U', 'CODE', 'PRE', 'H3', 'H4', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'A']);
-  const RT_RENAME = { H1: 'H3', H2: 'H3', H5: 'H4', H6: 'H4' };
+  const RT_ALLOWED = new Set(['P', 'DIV', 'BR', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'SPAN', 'CODE', 'PRE', 'H3', 'H4', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'A']);
+  const RT_RENAME = { H1: 'H3', H2: 'H3', H5: 'H4', H6: 'H4', STRIKE: 'S', DEL: 'S', FONT: 'SPAN' };
+
+  /* Text styling choices (toolbar + editor settings). Only these values survive sanitising. */
+  const FONTS = [
+    { key: 'sans', label: 'Sans serif', css: 'Inter, "Segoe UI", system-ui, sans-serif' },
+    { key: 'serif', label: 'Serif', css: 'Georgia, "Times New Roman", serif' },
+    { key: 'mono', label: 'Monospace', css: '"Cascadia Code", Consolas, monospace' },
+    { key: 'arial', label: 'Arial', css: 'Arial, Helvetica, sans-serif' },
+    { key: 'verdana', label: 'Verdana', css: 'Verdana, Geneva, sans-serif' },
+    { key: 'tahoma', label: 'Tahoma', css: 'Tahoma, Geneva, sans-serif' },
+    { key: 'trebuchet', label: 'Trebuchet MS', css: '"Trebuchet MS", sans-serif' },
+    { key: 'times', label: 'Times New Roman', css: '"Times New Roman", Times, serif' },
+    { key: 'garamond', label: 'Garamond', css: 'Garamond, "Palatino Linotype", serif' },
+    { key: 'courier', label: 'Courier New', css: '"Courier New", Courier, monospace' },
+    { key: 'comic', label: 'Comic Sans MS', css: '"Comic Sans MS", "Comic Sans", cursive' },
+  ];
+  const firstFamily = (css) => String(css || '').split(',')[0].replace(/["']/g, '').trim().toLowerCase();
+  const fontByCss = (css) => FONTS.find((f) => firstFamily(f.css) === firstFamily(css));
+  const SIZES = [10, 12, 13, 14, 15, 16, 18, 20, 24, 28, 32, 40, 48];
+  const LINE_HEIGHTS = [['1', 'Single (1.0)'], ['1.15', '1.15'], ['1.5', '1.5'], ['1.7', 'Default (1.7)'], ['2', 'Double (2.0)'], ['2.5', '2.5']];
+  const TEXT_COLORS = ['#dc2626', '#ea580c', '#d97706', '#16a34a', '#0d9488', '#0284c7', '#2563eb', '#7c3aed', '#c026d3', '#db2777', '#64748b', '#94a3b8'];
+  const HIGHLIGHTS = ['rgba(250, 204, 21, 0.4)', 'rgba(249, 115, 22, 0.35)', 'rgba(34, 197, 94, 0.3)', 'rgba(20, 184, 166, 0.3)', 'rgba(59, 130, 246, 0.3)', 'rgba(139, 92, 246, 0.3)', 'rgba(236, 72, 153, 0.3)', 'rgba(148, 163, 184, 0.35)'];
+  const SAFE_COLOR = /^(#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(0|1|0?\.\d+)\s*)?\))$/i;
+  const LH_VALUES = LINE_HEIGHTS.map((l) => l[0]);
+  /** Safe inline styles for a span: colour, highlight, size and one of the listed fonts. */
+  function safeSpanStyle(n) {
+    const out = {};
+    const st = n.style || {};
+    const color = st.color || (n.tagName === 'FONT' && n.getAttribute('color')) || '';
+    if (SAFE_COLOR.test(color.trim())) out.color = color.trim();
+    const bg = st.backgroundColor || '';
+    if (SAFE_COLOR.test(bg.trim())) out['background-color'] = bg.trim();
+    const size = parseFloat(st.fontSize || '');
+    if (/px$/.test(st.fontSize || '') && size >= 8 && size <= 72) out['font-size'] = `${size}px`;
+    const face = st.fontFamily || (n.tagName === 'FONT' && n.getAttribute('face')) || '';
+    const f = face && fontByCss(face);
+    if (f) out['font-family'] = f.css;
+    return out;
+  }
   const RT_DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'IMG', 'SVG', 'VIDEO', 'AUDIO', 'CANVAS', 'FORM', 'INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'LINK', 'META', 'TITLE', 'HEAD', 'NOSCRIPT', 'TEMPLATE']);
   const RT_ALIGN = ['left', 'center', 'right', 'justify'];
 
   function rtClean(src, dst) {
     for (const n of [...src.childNodes]) {
-      if (n.nodeType === 3) { dst.appendChild(document.createTextNode(n.textContent)); continue; }
+      if (n.nodeType === 3) { const t = n.textContent.replace(/\u200B/g, ''); if (t) dst.appendChild(document.createTextNode(t)); continue; }
       if (n.nodeType !== 1) continue;
       const tag = RT_RENAME[n.tagName] || n.tagName;
       if (RT_DROP.has(tag) || n.classList.contains('md-box')) continue;
       if (!RT_ALLOWED.has(tag)) { rtClean(n, dst); continue; } // unknown tag → keep its text only
       let el;
+      if (tag === 'SPAN') {
+        const st = safeSpanStyle(n);
+        if (!Object.keys(st).length) { rtClean(n, dst); continue; } // a span without safe styling adds nothing
+        el = document.createElement('span');
+        Object.entries(st).forEach(([k, v]) => el.style.setProperty(k, v));
+        rtClean(n, el);
+        if (el.childNodes.length) dst.appendChild(el);
+        continue;
+      }
       if (tag === 'A') {
         const href = n.getAttribute('href') || '';
         if (!/^(https?:|mailto:)/i.test(href)) { rtClean(n, dst); continue; }
@@ -113,6 +160,8 @@ OWT.modules.notepad = (() => {
       } else el = document.createElement(tag);
       const align = ((n.style && n.style.textAlign) || n.getAttribute('align') || '').toLowerCase();
       if (RT_ALIGN.includes(align) && /^(P|DIV|H3|H4|LI|BLOCKQUOTE)$/.test(tag)) el.style.textAlign = align;
+      const lh = (n.style && n.style.lineHeight) || '';
+      if (LH_VALUES.includes(lh) && /^(P|DIV|H3|H4|LI|BLOCKQUOTE|UL|OL|PRE)$/.test(tag)) el.style.lineHeight = lh;
       if (tag === 'UL' && n.classList.contains('checklist')) el.className = 'checklist';
       if (tag === 'LI' && n.classList.contains('done')) el.className = 'done';
       rtClean(n, el);
@@ -145,6 +194,7 @@ OWT.modules.notepad = (() => {
       if (t === 'STRONG' || t === 'B') s += inner.trim() ? `**${inner}**` : inner;
       else if (t === 'EM' || t === 'I') s += inner.trim() ? `*${inner}*` : inner;
       else if (t === 'CODE') s += `\`${n.textContent}\``;
+      else if (t === 'S' || t === 'STRIKE' || t === 'DEL') s += inner.trim() ? `~~${inner}~~` : inner;
       else if (t === 'BR') s += '\n';
       else if (t === 'A') s += inner || n.getAttribute('href');
       else if (/^(UL|OL|P|DIV|H3|H4|BLOCKQUOTE|PRE)$/.test(t)) s += `\n${mdBlocks(n).join('\n')}`;
@@ -160,7 +210,7 @@ OWT.modules.notepad = (() => {
       if (n.nodeType !== 1) continue;
       const t = n.tagName;
       if (t === 'BR') { flush(); continue; }
-      if (/^(STRONG|B|EM|I|U|CODE|A)$/.test(t)) { buf += mdInline({ childNodes: [n] }); continue; }
+      if (/^(STRONG|B|EM|I|U|S|STRIKE|DEL|SPAN|FONT|CODE|A)$/.test(t)) { buf += mdInline({ childNodes: [n] }); continue; }
       flush();
       if (t === 'H3') out.push(`## ${mdInline(n).trim()}`);
       else if (t === 'H4') out.push(`### ${mdInline(n).trim()}`);
@@ -270,13 +320,38 @@ OWT.modules.notepad = (() => {
 
   /* ---------------- Popup editor ---------------- */
   const TOOLS = [
+    'font', 'size', '|',
     ['heading', 'heading', 'Heading'], '|',
-    ['bold', 'bold', 'Bold (Ctrl+B)'], ['italic', 'italic', 'Italic (Ctrl+I)'], ['underline', 'underline', 'Underline (Ctrl+U)'], '|',
+    ['bold', 'bold', 'Bold (Ctrl+B)'], ['italic', 'italic', 'Italic (Ctrl+I)'], ['underline', 'underline', 'Underline (Ctrl+U)'], ['strike', 'strike', 'Strikethrough'],
+    'color', 'hilite', '|',
     ['ul', 'list', 'Bulleted list'], ['ol', 'listOrdered', 'Numbered list'], ['check', 'listChecks', 'Checklist'], '|',
-    ['left', 'alignLeft', 'Align left'], ['center', 'alignCenter', 'Align centre'], ['right', 'alignRight', 'Align right'], '|',
+    ['left', 'alignLeft', 'Align left'], ['center', 'alignCenter', 'Align centre'], ['right', 'alignRight', 'Align right'], ['lh', 'lineHeight', 'Line spacing'], '|',
     ['quote', 'quote', 'Quote'], ['code', 'code', 'Code'], '|',
-    ['clear', 'clearFormat', 'Clear formatting'],
+    ['clear', 'clearFormat', 'Clear formatting'], 'settings',
   ];
+  function toolHtml(t) {
+    if (t === '|') return '<span class="ne-sep" aria-hidden="true"></span>';
+    const chev = icon('chevronDown', 12);
+    if (t === 'font') return `<button type="button" class="ne-tool ne-drop ne-font" data-cmd="font" title="Font" aria-label="Font" aria-haspopup="menu"><span data-label>Font</span>${chev}</button>`;
+    if (t === 'size') return `<button type="button" class="ne-tool ne-drop ne-size" data-cmd="size" title="Font size" aria-label="Font size" aria-haspopup="menu"><span data-label>15.5</span>${chev}</button>`;
+    if (t === 'color') return `<button type="button" class="ne-tool ne-swatch-tool" data-cmd="color" title="Text colour" aria-label="Text colour" aria-haspopup="dialog">${icon('textColor', 16)}<span class="ne-bar" data-bar></span></button>`;
+    if (t === 'hilite') return `<button type="button" class="ne-tool ne-swatch-tool" data-cmd="hilite" title="Highlight" aria-label="Highlight colour" aria-haspopup="dialog">${icon('highlighter', 16)}<span class="ne-bar" data-bar></span></button>`;
+    if (t === 'settings') return `<span class="ne-spacer"></span><button type="button" class="ne-tool" data-cmd="settings" title="Editor settings" aria-label="Editor settings" aria-haspopup="dialog">${icon('settings', 16)}</button>`;
+    return `<button type="button" class="ne-tool" data-cmd="${t[0]}" title="${t[2]}" aria-label="${t[2]}" aria-pressed="false">${icon(t[1], 16)}</button>`;
+  }
+
+  /* Editor settings (this browser only, applied to every note while editing). */
+  const EDITOR_PREFS_KEY = 'noteEditor';
+  const EDITOR_DEFAULTS = { font: '', size: '', lineHeight: '', width: 'full', spellcheck: true };
+  const editorPrefs = () => ({ ...EDITOR_DEFAULTS, ...(OWT.storage.getPref(EDITOR_PREFS_KEY, {}) || {}) });
+  function applyEditorPrefs(ed, prefs) {
+    const f = FONTS.find((x) => x.key === prefs.font);
+    ed.style.fontFamily = f ? f.css : '';
+    ed.style.fontSize = SIZES.includes(Number(prefs.size)) ? `${prefs.size}px` : '';
+    ed.style.lineHeight = LH_VALUES.includes(prefs.lineHeight) ? prefs.lineHeight : '';
+    ed.classList.toggle('ne-narrow', prefs.width === 'comfortable');
+    ed.spellcheck = prefs.spellcheck !== false;
+  }
 
   /**
    * Opens the note editor popup: heading, one-row formatting toolbar and a large
@@ -296,8 +371,7 @@ OWT.modules.notepad = (() => {
         <button type="button" class="icon-btn ne-close" data-e="close" title="Close" aria-label="Close">${icon('x', 18)}</button>
       </div>
       <div class="ne-toolbar" role="toolbar" aria-label="Text formatting">
-        ${TOOLS.map((t) => (t === '|' ? '<span class="ne-sep" aria-hidden="true"></span>'
-          : `<button type="button" class="ne-tool" data-cmd="${t[0]}" title="${t[2]}" aria-label="${t[2]}" aria-pressed="false">${icon(t[1], 16)}</button>`)).join('')}
+        ${TOOLS.map(toolHtml).join('')}
       </div>
       <div class="ne-rich" data-e="content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Note text" data-placeholder="Write your note…" spellcheck="true"></div>
     </div>`);
@@ -308,6 +382,7 @@ OWT.modules.notepad = (() => {
     if (!ed.innerHTML.trim()) ed.innerHTML = '<div><br></div>'; // typing always starts inside a line block
     normalizeBlocks(ed);
     linkify(ed); // plain web addresses in older notes become links
+    applyEditorPrefs(ed, editorPrefs());
     // Compare the sanitised HTML, so UI-only changes (e.g. a link's hover title) don't count as edits.
     const snapshot = () => JSON.stringify([title.value, sanitizeHtml(ed.innerHTML)]);
     let baseline = snapshot(); // content as last saved; edits since then make the note dirty
@@ -363,11 +438,201 @@ OWT.modules.notepad = (() => {
         r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
       }
     }
+    /* --- selection memory: pickers take focus, so keep the last range inside the editor --- */
+    let savedRange = null;
+    document.addEventListener('selectionchange', () => {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount && ed.contains(sel.anchorNode)) savedRange = sel.getRangeAt(0).cloneRange();
+    });
+    function restoreRange() {
+      ed.focus();
+      if (savedRange && ed.contains(savedRange.startContainer)) {
+        const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(savedRange);
+      }
+    }
+
+    /* --- inline styles (font, size, colour, highlight) ---
+     * The browser wraps the selection in <font face="owt-N">; we turn each marker into a
+     * <span style="…">, and drop the same style from spans inside it so the new choice wins.
+     * With no text selected, the marker applies to what is typed next. */
+    const pendingStyles = {};
+    let markerSeq = 0;
+    let applying = false; // execCommand fires 'input' synchronously; applyInline converts the markers itself
+    const dropStyle = (el, prop) => {
+      el.style.removeProperty(prop);
+      if (!el.getAttribute('style')) el.replaceWith(...el.childNodes);
+    };
+    /** Turns marker <font>s into styled spans; returns the text nodes they cover (to reselect them). */
+    function materialize() {
+      const covered = [];
+      ed.querySelectorAll('font').forEach((fnt) => {
+        const face = fnt.getAttribute('face') || '';
+        const pend = pendingStyles[face];
+        const span = document.createElement('span');
+        if (pend) {
+          fnt.querySelectorAll('span').forEach((inner) => dropStyle(inner, pend.prop)); // the new choice wins inside
+          // the marker wraps all of an already-styled span → that span's old value goes too
+          let up = fnt.parentElement;
+          while (up && up !== ed && up.tagName === 'SPAN' && up.textContent === fnt.textContent) { const next = up.parentElement; if (up.style.getPropertyValue(pend.prop)) dropStyle(up, pend.prop); up = next; }
+          if (pend.value) span.style.setProperty(pend.prop, pend.value);
+        } else {
+          Object.entries(safeSpanStyle(fnt)).forEach(([k, v]) => span.style.setProperty(k, v));
+        }
+        const kids = [...fnt.childNodes];
+        span.append(...kids);
+        if (span.getAttribute('style')) fnt.replaceWith(span); else fnt.replaceWith(...kids);
+        covered.push(...kids);
+      });
+      return covered;
+    }
+    function applyInline(prop, value) {
+      restoreRange();
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount) return;
+      if (sel.isCollapsed) {
+        // Nothing selected: style what is typed next (an empty styled span holds the caret).
+        if (!value) return;
+        const span = document.createElement('span');
+        span.style.setProperty(prop, value);
+        const zw = document.createTextNode('\u200B');
+        span.appendChild(zw);
+        const r = sel.getRangeAt(0);
+        r.insertNode(span);
+        const c = document.createRange(); c.setStart(zw, 1); c.collapse(true);
+        sel.removeAllRanges(); sel.addRange(c);
+        syncTools();
+        return;
+      }
+      const marker = `owt-${++markerSeq}`;
+      pendingStyles[marker] = { prop, value };
+      exec('styleWithCSS', false);
+      applying = true;
+      try { exec('fontName', marker); } finally { applying = false; }
+      const covered = materialize().filter((n) => n.isConnected);
+      if (covered.length) {
+        // keep the restyled text selected, so the toolbar shows its new style
+        const r = document.createRange();
+        r.setStartBefore(covered[0]); r.setEndAfter(covered[covered.length - 1]);
+        sel.removeAllRanges(); sel.addRange(r);
+      }
+      syncEmpty(); syncTools(); onEdit();
+    }
+    /** Line spacing applies to whole lines (the top-level blocks the selection touches). */
+    function applyLineHeight(value) {
+      restoreRange();
+      const sel = window.getSelection();
+      const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+      const blocks = [...ed.children].filter((c) => (range ? range.intersectsNode(c) : false));
+      (blocks.length ? blocks : [currentLine()]).forEach((b) => { b.style.lineHeight = value || ''; if (!b.getAttribute('style')) b.removeAttribute('style'); });
+      afterChange();
+    }
+    function afterChange() {
+      normalizeKeepCaret();
+      syncEmpty();
+      syncTools();
+      onEdit();
+    }
+    ed.addEventListener('input', () => { if (!applying && ed.querySelector('font')) { const pos = caretOffset(); materialize(); if (pos !== null) setCaretOffset(pos); } });
+
+    /** Small popover anchored to a toolbar button (colour palettes, editor settings). */
+    let pop = null;
+    function closePop() {
+      if (!pop) return;
+      pop.el.remove();
+      document.removeEventListener('mousedown', pop.outside, true);
+      document.removeEventListener('keydown', pop.key, true);
+      pop.anchor.setAttribute('aria-expanded', 'false');
+      pop = null;
+    }
+    function openPop(anchor, el) {
+      const again = pop && pop.anchor === anchor;
+      closePop(); ui.closeMenu();
+      if (again) return null;
+      el.classList.add('menu-pop', 'ne-pop');
+      document.body.appendChild(el);
+      const r = anchor.getBoundingClientRect();
+      el.style.left = `${Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, r.left))}px`;
+      el.style.top = `${Math.min(r.bottom + 6, window.innerHeight - el.offsetHeight - 8)}px`;
+      const outside = (e) => { if (!el.contains(e.target) && !anchor.contains(e.target)) closePop(); };
+      const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(); anchor.focus(); } };
+      document.addEventListener('mousedown', outside, true);
+      document.addEventListener('keydown', key, true);
+      anchor.setAttribute('aria-expanded', 'true');
+      pop = { el, anchor, outside, key };
+      return el;
+    }
+    function palette(anchor, { colors, prop, label, current }) {
+      const el = ui.h(`<div role="dialog" aria-label="${label}">
+        <div class="ne-pal-title">${label}</div>
+        <div class="ne-pal">${colors.map((c) => `<button type="button" class="ne-sw ${current === c ? 'on' : ''}" data-v="${c}" style="--sw:${c}" title="${c}" aria-label="${c}"></button>`).join('')}</div>
+        <button type="button" class="menu-item" data-v="">${icon('x', 14)}<span>${prop === 'color' ? 'Default colour' : 'No highlight'}</span></button>
+      </div>`);
+      el.querySelectorAll('button').forEach((b) => b.addEventListener('mousedown', (e) => e.preventDefault()));
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-v]');
+        if (!b) return;
+        closePop();
+        applyInline(prop, b.dataset.v);
+        if (b.dataset.v) anchor.querySelector('[data-bar]').style.background = b.dataset.v;
+      });
+      openPop(anchor, el);
+    }
+    function pickMenu(anchor, items, currentValue, onPick) {
+      ui.menu(anchor, items.map(([v, l]) => ({ label: l, icon: String(v) === String(currentValue) ? 'check' : null, onClick: () => onPick(v) })));
+    }
+    function settings(anchor) {
+      const prefs = editorPrefs();
+      const opt = (list, val) => list.map(([v, l]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${l}</option>`).join('');
+      const el = ui.h(`<div role="dialog" aria-label="Editor settings" class="ne-settings">
+        <div class="ne-pal-title">Editor settings <span class="muted">· this browser, all notes</span></div>
+        <label>Default font<select class="input input-sm" data-p="font">${opt([['', 'App default'], ...FONTS.map((f) => [f.key, f.label])], prefs.font)}</select></label>
+        <label>Default size<select class="input input-sm" data-p="size">${opt([['', 'Default (15.5)'], ...SIZES.map((x) => [x, `${x}px`])], prefs.size)}</select></label>
+        <label>Line spacing<select class="input input-sm" data-p="lineHeight">${opt([['', 'Default (1.7)'], ...LINE_HEIGHTS.filter((l) => l[0] !== '1.7')], prefs.lineHeight)}</select></label>
+        <label>Text width<select class="input input-sm" data-p="width">${opt([['full', 'Full width'], ['comfortable', 'Comfortable (centred)']], prefs.width)}</select></label>
+        <label class="ne-check"><input type="checkbox" data-p="spellcheck" ${prefs.spellcheck !== false ? 'checked' : ''}/> Spell check</label>
+        <div class="ne-settings-foot"><button type="button" class="btn btn-ghost btn-sm" data-reset>Reset to defaults</button></div>
+      </div>`);
+      const save = () => {
+        const next = {};
+        el.querySelectorAll('[data-p]').forEach((i) => { next[i.dataset.p] = i.type === 'checkbox' ? i.checked : i.value; });
+        OWT.storage.setPref(EDITOR_PREFS_KEY, next);
+        applyEditorPrefs(ed, { ...EDITOR_DEFAULTS, ...next });
+        syncTools();
+      };
+      el.addEventListener('change', save);
+      el.querySelector('[data-reset]').addEventListener('click', () => {
+        OWT.storage.setPref(EDITOR_PREFS_KEY, null);
+        el.querySelectorAll('[data-p]').forEach((i) => { const d = EDITOR_DEFAULTS[i.dataset.p]; if (i.type === 'checkbox') i.checked = d !== false; else i.value = d; });
+        applyEditorPrefs(ed, EDITOR_DEFAULTS);
+        syncTools();
+      });
+      openPop(anchor, el);
+    }
+    const cmdButton = (cmd) => body.querySelector(`[data-cmd="${cmd}"]`);
+    function styleAtCaret() {
+      const el = blockOf() || ed;
+      const cs = getComputedStyle(el.nodeType === 1 ? el : ed);
+      const line = el.closest ? el.closest('li, p, div, h3, h4, blockquote, pre, ul, ol') : null;
+      return { font: fontByCss(cs.fontFamily), size: parseFloat(cs.fontSize), color: cs.color, lh: line && line !== ed && line.style.lineHeight };
+    }
+
     function run(cmd) {
+      if (['font', 'size', 'color', 'hilite', 'lh', 'settings'].includes(cmd)) {
+        const at = styleAtCaret();
+        const a = cmdButton(cmd);
+        if (cmd === 'font') pickMenu(a, [['', 'Default'], ...FONTS.map((f) => [f.key, f.label])], at.font ? at.font.key : '', (k) => { const f = FONTS.find((x) => x.key === k); applyInline('font-family', f ? f.css : ''); });
+        if (cmd === 'size') pickMenu(a, [['', 'Default'], ...SIZES.map((x) => [x, `${x}px`])], at.size, (v) => applyInline('font-size', v ? `${v}px` : ''));
+        if (cmd === 'lh') pickMenu(a, [['', 'Default'], ...LINE_HEIGHTS.filter((l) => l[0] !== '1.7')], at.lh || '', (v) => applyLineHeight(v));
+        if (cmd === 'color') palette(a, { colors: TEXT_COLORS, prop: 'color', label: 'Text colour' });
+        if (cmd === 'hilite') palette(a, { colors: HIGHLIGHTS, prop: 'background-color', label: 'Highlight' });
+        if (cmd === 'settings') settings(a);
+        return;
+      }
       ed.focus();
       switch (cmd) {
         case 'heading': exec('formatBlock', inBlock('h3') ? '<p>' : '<h3>'); break;
         case 'bold': case 'italic': case 'underline': exec(cmd); break;
+        case 'strike': exec('strikeThrough'); break;
         case 'ul': {
           const ul = blockOf() && blockOf().closest('ul');
           if (ul && ed.contains(ul)) { if (ul.classList.contains('checklist')) ul.classList.remove('checklist'); else exec('insertUnorderedList'); }
@@ -395,11 +660,14 @@ OWT.modules.notepad = (() => {
         }
         case 'clear':
           exec('removeFormat');
+          ed.querySelectorAll('span').forEach((sp) => { const sel = window.getSelection(); if (sel && sel.rangeCount && sel.getRangeAt(0).intersectsNode(sp)) sp.replaceWith(...sp.childNodes); });
+          [...ed.children].forEach((b) => { const sel = window.getSelection(); if (sel && sel.rangeCount && sel.getRangeAt(0).intersectsNode(b) && b.style.lineHeight) { b.style.lineHeight = ''; if (!b.getAttribute('style')) b.removeAttribute('style'); } });
           if (inBlock('h3') || inBlock('h4') || inBlock('blockquote') || inBlock('pre')) exec('formatBlock', '<p>');
           break;
         default: break;
       }
-      normalizeKeepCaret();
+      // Inline toggles keep the caret untouched: re-placing it would drop the browser's pending bold/italic for the next typing.
+      if (!['bold', 'italic', 'underline', 'strike'].includes(cmd)) normalizeKeepCaret();
       syncEmpty();
       syncTools();
       onEdit();
@@ -410,12 +678,17 @@ OWT.modules.notepad = (() => {
       const ul = el && el.closest('ul');
       const align = el ? getComputedStyle(el.closest('p, div, h3, h4, li, blockquote, pre') || ed).textAlign : 'left';
       const on = {
-        heading: inBlock('h3'), bold: state('bold'), italic: state('italic'), underline: state('underline'),
+        heading: inBlock('h3'), bold: state('bold'), italic: state('italic'), underline: state('underline'), strike: state('strikeThrough') || inBlock('s'),
         ul: !!ul && !ul.classList.contains('checklist'), ol: !!(el && el.closest('ol')), check: !!(ul && ul.classList.contains('checklist')),
         left: ['left', 'start'].includes(align), center: align === 'center', right: ['right', 'end'].includes(align),
         quote: inBlock('blockquote'), code: inBlock('pre') || !!(el && el.closest('code')),
       };
-      body.querySelectorAll('[data-cmd]').forEach((b) => { const v = !!on[b.dataset.cmd]; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
+      body.querySelectorAll('.ne-tool[aria-pressed]').forEach((b) => { const v = !!on[b.dataset.cmd]; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
+      // dropdown labels follow the text at the caret
+      const at = styleAtCaret();
+      cmdButton('font').querySelector('[data-label]').textContent = at.font ? at.font.label : 'Default font';
+      cmdButton('size').querySelector('[data-label]').textContent = Number.isFinite(at.size) ? String(Math.round(at.size * 10) / 10) : '';
+      cmdButton('lh').classList.toggle('on', !!at.lh);
     }
     try { document.execCommand('defaultParagraphSeparator', false, 'div'); document.execCommand('styleWithCSS', false, false); } catch (e) { /* older browsers */ }
     body.querySelectorAll('[data-cmd]').forEach((b) => {
@@ -565,7 +838,7 @@ OWT.modules.notepad = (() => {
           { label: startedNew ? 'Create note' : 'Save', variant: 'primary', icon: 'check', onClick: saveAndClose },
         ],
         beforeClose: confirmDiscard,
-        onClose: (r) => { activeEditor = null; resolve(r); },
+        onClose: (r) => { closePop(); ui.closeMenu(); activeEditor = null; resolve(r); },
       });
       const saveBtn = m.footer.querySelector('.btn-primary');
       body.querySelector('[data-e="close"]').addEventListener('click', () => m.requestClose());
